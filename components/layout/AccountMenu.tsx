@@ -15,6 +15,7 @@ import {
   ChevronDown,
   LayoutDashboard,
   LogOut,
+  SlidersHorizontal,
   User,
   UserCheck,
 } from "lucide-react";
@@ -110,11 +111,20 @@ export function AccountMenu({ locale }: { locale: string }) {
           <Link href={`/${locale}/account`} onClick={() => close()}>
             <User size={16} /> {L.account}
           </Link>
-          <Link href={`/${locale}/account/saved`} onClick={() => close()}>
+          <Link href={`/${locale}/account?tab=saved`} onClick={() => close()}>
             <Bookmark size={16} /> {L.saved}
           </Link>
-          <Link href={`/${locale}/account/following`} onClick={() => close()}>
+          <Link
+            href={`/${locale}/account?tab=following`}
+            onClick={() => close()}
+          >
             <UserCheck size={16} /> {L.following}
+          </Link>
+          <Link
+            href={`/${locale}/account?tab=preferences`}
+            onClick={() => close()}
+          >
+            <SlidersHorizontal size={16} /> {L.preferences}
           </Link>
           {isStaff && (
             <Link href="/admin" onClick={() => close()}>

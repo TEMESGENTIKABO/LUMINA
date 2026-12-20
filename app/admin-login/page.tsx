@@ -1,12 +1,19 @@
-import "@/components/homepage/home.css";
-import "@/components/admin/admin.css";
 import type { Metadata } from "next";
 import { AdminLoginForm } from "./AdminLoginForm";
+import { getSiteSettings } from "@/content/cms/fetchers/getSiteSettings";
 
 export const metadata: Metadata = {
-  title: "Sign in | AKSUM Admin",
+  title: "Staff sign-in",
   robots: { index: false, follow: false },
 };
+
+/** Only ever send people back into /admin — never to another site or protocol. */
+function safeCallback(raw?: string) {
+  if (!raw) return "/admin";
+  if (!/^\/admin(?:[/?#]|$)/.test(raw)) return "/admin";
+  if (raw.includes("//") || raw.includes("\\")) return "/admin";
+  return raw;
+}
 
 export default async function AdminLoginPage({
   searchParams,
@@ -14,12 +21,11 @@ export default async function AdminLoginPage({
   searchParams: Promise<{ callbackUrl?: string; error?: string }>;
 }) {
   const params = await searchParams;
-  const callbackUrl = params.callbackUrl?.startsWith("/admin")
-    ? params.callbackUrl
-    : "/admin";
+  const settings = await getSiteSettings(); // same source as the header and footer
   return (
     <AdminLoginForm
-      callbackUrl={callbackUrl}
+      siteName={settings.siteName}
+      callbackUrl={safeCallback(params.callbackUrl)}
       forbidden={params.error === "forbidden"}
     />
   );

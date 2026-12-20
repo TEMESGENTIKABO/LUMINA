@@ -2,6 +2,8 @@ import NextAuth from "next-auth";
 import { PrismaAdapter } from "@auth/prisma-adapter";
 import Credentials from "next-auth/providers/credentials";
 import Google from "next-auth/providers/google";
+import GitHub from "next-auth/providers/github";
+import MicrosoftEntraID from "next-auth/providers/microsoft-entra-id";
 import Nodemailer from "next-auth/providers/nodemailer";
 import bcrypt from "bcryptjs";
 import { Resend } from "resend";
@@ -29,7 +31,10 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
         });
         if (!user?.hashedPassword) return null;
 
-        const valid = await bcrypt.compare(credentials.password as string, user.hashedPassword);
+        const valid = await bcrypt.compare(
+          credentials.password as string,
+          user.hashedPassword,
+        );
         if (!valid) return null;
 
         return { id: user.id, email: user.email, name: user.name };
@@ -39,6 +44,21 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
     Google({
       clientId: process.env.GOOGLE_CLIENT_ID,
       clientSecret: process.env.GOOGLE_CLIENT_SECRET,
+      // Lets an existing user (e.g. staff created with a password) link Google
+      // on first sign-in. Safe for Google because it verifies emails.
+      allowDangerousEmailAccountLinking: true,
+    }),
+
+    MicrosoftEntraID({
+      clientId: process.env.MICROSOFT_CLIENT_ID,
+      clientSecret: process.env.MICROSOFT_CLIENT_SECRET,
+      // https://login.microsoftonline.com/<tenant-id>/v2.0
+      issuer: process.env.MICROSOFT_ISSUER,
+    }),
+
+    GitHub({
+      clientId: process.env.GITHUB_CLIENT_ID,
+      clientSecret: process.env.GITHUB_CLIENT_SECRET,
     }),
 
     Nodemailer({
@@ -70,25 +90,35 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
     }),
   ],
   callbacks: {
+    async signIn({ account, profile }) {
+      // Block Google accounts with unverified emails (protects account linking).
+      if (account?.provider === "google")
+        return profile?.email_verified === true;
+      return true;
+    },
     async jwt({ token, user, trigger }) {
       if (user) {
         const dbUser = await prisma.user.findUnique({ where: { id: user.id } });
-        token.role = dbUser?.role ?? "SUBSCRIBER"; token.membershipTier = dbUser?.membershipTier ?? "reader";
+        token.role = dbUser?.role ?? "SUBSCRIBER";
+        token.membershipTier = dbUser?.membershipTier ?? "reader";
       }
       if (trigger === "update") {
-        const dbUser = await prisma.user.findUnique({ where: { id: token.sub } });
-        token.role = dbUser?.role ?? "SUBSCRIBER"; token.membershipTier = dbUser?.membershipTier ?? "reader";
+        const dbUser = await prisma.user.findUnique({
+          where: { id: token.sub },
+        });
+        token.role = dbUser?.role ?? "SUBSCRIBER";
+        token.membershipTier = dbUser?.membershipTier ?? "reader";
       }
       return token;
     },
     async session({ session, token }) {
       if (session.user && token.sub) {
         session.user.id = token.sub;
-        session.user.role = (token.role as any) ?? "SUBSCRIBER"; session.user.membershipTier = (token.membershipTier as string) ?? "reader";
+        session.user.role = (token.role as any) ?? "SUBSCRIBER";
+        session.user.membershipTier =
+          (token.membershipTier as string) ?? "reader";
       }
       return session;
     },
   },
 });
-
-
